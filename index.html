@@ -8,7 +8,7 @@
 <meta name="description" content="전우정밀 생산계획 · 생산실적 · 유출불량 히스토리 · 제품 월별판매량 · 소재 월별구매량 공유 포털">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="styles.css?v=20261208a">
-<link rel="stylesheet" href="assets/downtime.css?v=20261208a">
+<link rel="stylesheet" href="assets/downtime.css?v=20261209a">
 </head>
 <body>
 
@@ -332,7 +332,16 @@
         <div class="an-source"><span class="src-badge" id="dtBadge">MES 실적</span><span class="src-text" id="dtSource"></span></div>
       </div>
 
+      <div class="dt-period" id="dtPeriod" role="group" aria-label="실적 월 선택"></div>
+
       <div class="an-kpis" id="dtKpis"></div>
+
+      <article class="an-panel" id="dtTrendPanel" hidden>
+        <header class="an-panel-head">
+          <div><h3>월별 정지시간 추이</h3><p id="dtTrendSub">선택 라인 · 월별 정지시간 (단위: 시간)</p></div>
+        </header>
+        <div class="chart-box"><canvas id="chartDtTrend" role="img" aria-label="월별 정지시간 추이 차트"></canvas></div>
+      </article>
 
       <div class="an-grid">
         <article class="an-panel">
@@ -586,7 +595,7 @@
 <!-- 실데이터는 암호화 파일(assets/data.enc.json)로만 제공 — 비밀번호로 풀어야 보입니다 -->
 <script src="assets/secure.js?v=20261208a"></script>
 <script src="analytics.js?v=20261208a"></script>
-<script src="assets/downtime.js?v=20261208a"></script>
+<script src="assets/downtime.js?v=20261209a"></script>
 <script src="app.js?v=20261208a"></script>
 <script src="assets/bgm.js?v=20261208b"></script>
 </body>

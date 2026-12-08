@@ -14,7 +14,109 @@
     { name: "작업준비", keys: ["작업준비"], color: "#ffc000" },
     { name: "설비수리(설비팀+생산)", keys: ["설비팀수리", "(생산)설비수리"], color: "#70ad47" },
   ];
-  var S = { data: null, line: "TRANSFER", worst: "전체", charts: {} };
+  var S = { data: null, all: null, period: null, line: "TRANSFER", worst: "전체", charts: {} };
+  var CAUSES_DEFAULT = ["모델교체", "(생산)치수조정", "(금형)치수조정", "측정대기", "작업준비", "설비팀수리", "(생산)설비수리", "실적초기화"];
+
+  /* ---------- 월별 묶음 · 연간 누적 ---------- */
+  function normalize(raw) {
+    if (!raw) return null;
+    var months = raw.months;
+    if (!months && raw.lines && raw.items) {           /* 예전 한 달짜리 형식 */
+      months = {}; months[raw.period || "0000-00"] = raw;
+    }
+    if (!months || !Object.keys(months).length) return null;
+    return { months: months, causeNames: raw.causeNames || CAUSES_DEFAULT, dept: raw.dept || {} };
+  }
+  function monthKeys() { return Object.keys(S.all.months).sort(); }
+  function yearsOf() {
+    var ys = {}; monthKeys().forEach(function (k) { ys[k.slice(0, 4)] = 1; }); return Object.keys(ys).sort();
+  }
+  function buildYear(y) {
+    var keys = monthKeys().filter(function (k) { return k.slice(0, 4) === y; });
+    var names = S.all.causeNames, lines = {}, itemMap = {}, srcs = [], minLoad = null;
+    keys.forEach(function (k) {
+      var mo = S.all.months[k];
+      if (mo.source && srcs.indexOf(mo.source) < 0) srcs.push(mo.source);
+      if (minLoad == null) minLoad = mo.minLoad;
+      Object.keys(mo.lines || {}).forEach(function (l) {
+        var x = mo.lines[l], L = lines[l] || (lines[l] = { count: 0, load: 0, run: 0, loss: 0, causes: {} });
+        L.count = Math.max(L.count, x.count || 0);
+        L.load += x.load || 0; L.run += x.run || 0; L.loss += x.loss || 0;
+        names.forEach(function (n) { L.causes[n] = (L.causes[n] || 0) + ((x.causes || {})[n] || 0); });
+      });
+      (mo.items || []).forEach(function (it) {
+        var id = it.l + "|" + it.eq + "|" + it.pn, A = itemMap[id];
+        if (!A) A = itemMap[id] = { l: it.l, eq: it.eq, pn: it.pn, nm: it.nm, load: 0, loss: 0, good: 0, bad: 0, wo: 0, wa: 0, wp: 0, wq: 0, cz: {}, months: 0 };
+        var w = it.load || 0;
+        A.load += w; A.loss += it.loss || 0; A.good += it.good || 0; A.bad += it.bad || 0; A.months++;
+        A.wo += it.oee * w; A.wa += it.a * w; A.wp += it.p * w; A.wq += it.q * w;
+        if (it.cause && it.cause !== "-") A.cz[it.cause] = (A.cz[it.cause] || 0) + (it.loss || 0);
+      });
+    });
+    var items = Object.keys(itemMap).map(function (id) {
+      var A = itemMap[id], w = A.load || 1, top = "-", best = 0;
+      Object.keys(A.cz).forEach(function (c) { if (A.cz[c] > best) { best = A.cz[c]; top = c; } });
+      return { l: A.l, eq: A.eq, pn: A.pn, nm: A.nm, load: A.load, loss: A.loss, good: A.good, bad: A.bad, cause: top, months: A.months,
+               oee: A.wo / w, a: A.wa / w, p: A.wp / w, q: A.wq / w };
+    });
+    var first = +keys[0].slice(5), last = +keys[keys.length - 1].slice(5);
+    return { annual: true, year: y, nMonths: keys.length, causeNames: names, dept: S.all.dept, lines: lines, items: items, minLoad: minLoad,
+             periodLabel: y + "년 누적 (" + (first === last ? first + "월" : first + "~" + last + "월 중 ") + keys.length + "개월)",
+             source: srcs.length > 1 ? "MES 기간별생산효율 " + srcs.length + "개 파일" : (srcs[0] || "") };
+  }
+  function viewFor(period) {
+    if (period.charAt(0) === "Y") return buildYear(period.slice(1));
+    var mo = S.all.months[period];
+    return { annual: false, causeNames: S.all.causeNames, dept: S.all.dept, lines: mo.lines, items: mo.items, minLoad: mo.minLoad,
+             periodLabel: mo.periodLabel || period, source: mo.source };
+  }
+
+  /* ---------- 기간 단추 (월 · 연간 누적) ---------- */
+  function renderPeriod() {
+    var el = $("#dtPeriod"); if (!el) return;
+    var have = S.all.months;
+    el.innerHTML = yearsOf().map(function (y) {
+      var n = monthKeys().filter(function (k) { return k.slice(0, 4) === y; }).length;
+      var btns = [];
+      for (var mth = 1; mth <= 12; mth++) {
+        var k = y + "-" + (mth < 10 ? "0" : "") + mth, ok = !!have[k];
+        btns.push('<button type="button" class="dt-chip dt-mchip' + (S.period === k ? " is-active" : "") + '"' +
+          (ok ? ' data-dt-period="' + k + '"' : ' disabled title="아직 올리지 않은 달"') + ">" + mth + "월</button>");
+      }
+      btns.push('<button type="button" class="dt-chip dt-ychip' + (S.period === "Y" + y ? " is-active" : "") + '" data-dt-period="Y' + y + '">' +
+        y + "년 누적 <small>(" + n + "개월)</small></button>");
+      return '<div class="dt-period-row"><span class="dt-year">' + y + "년</span>" + btns.join("") + "</div>";
+    }).join("");
+  }
+
+  /* ---------- 월별 추이 (연간 누적일 때) ---------- */
+  function renderTrend() {
+    var panel = $("#dtTrendPanel"); if (!panel) return;
+    panel.hidden = !S.data.annual;
+    if (!S.data.annual || !chartOk()) { destroy("trend"); return; }
+    destroy("trend");
+    var y = S.data.year, labels = [], data = MERGED.map(function () { return []; });
+    for (var mth = 1; mth <= 12; mth++) {
+      var k = y + "-" + (mth < 10 ? "0" : "") + mth, mo = S.all.months[k];
+      labels.push(mth + "월");
+      MERGED.forEach(function (m, i) {
+        data[i].push(mo ? +mergedHours(((mo.lines || {})[S.line] || {}).causes, m).toFixed(1) : null);
+      });
+    }
+    $("#dtTrendSub").textContent = S.line + " · 월별 정지시간 (단위: 시간) · 빈 칸 = 아직 올리지 않은 달 · 위 라인 단추로 바꿈";
+    S.charts.trend = new Chart($("#chartDtTrend"), {
+      type: "bar",
+      data: { labels: labels, datasets: MERGED.map(function (m, i) {
+        return { label: m.name, backgroundColor: m.color, borderColor: "#fff", borderWidth: 1, data: data[i] }; }) },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { position: "top", labels: { boxWidth: 10, font: { size: 11 } } },
+          tooltip: { callbacks: { label: function (c) { return " " + c.dataset.label + ": " + (c.parsed.y || 0).toFixed(1) + " 시간"; } } } },
+        scales: { x: { stacked: true, grid: { display: false } },
+                  y: { stacked: true, beginAtZero: true, grid: { color: "#e9edf3" }, title: { display: true, text: "정지시간 (시간)", color: "#8b98ab" } } },
+      },
+    });
+  }
 
   function $(sel) { return document.querySelector(sel); }
   function esc(v) {
@@ -41,6 +143,7 @@
   function note(it) {
     if (it.oee < 0 || it.q < 0 || it.p > 110) return "데이터 확인";
     if (!it.good) return "생산실적 없음";
+    if (S.data && S.data.annual) return it.months + "개월 생산";
     return "";
   }
   function dept(it) {
@@ -193,29 +296,35 @@
   }
 
   function renderAll() {
-    if (!S.data) return;
-    $("#dtSub").textContent = (S.data.periodLabel || "") + " · 라인별로 설비가 멈춘 시간(정지LOSS)의 원인과 효율이 낮은 품번을 봅니다.";
+    if (!S.all) return;
+    if (!S.period || (S.period.charAt(0) !== "Y" && !S.all.months[S.period])) S.period = monthKeys().slice(-1)[0];
+    S.data = viewFor(S.period);
+    $("#dtSub").textContent = (S.data.periodLabel || "") + " · 라인별로 설비가 멈춘 시간(정지LOSS)의 원인과 효율이 낮은 품번을 봅니다." +
+      (S.data.annual ? " 누적 효율은 품번별 부하시간 가중평균입니다." : "");
     $("#dtSource").textContent = (S.data.source || "") + " · " + (S.data.periodLabel || "");
-    renderKpis(); renderCause(); renderStack(); renderLineTable(); renderBands(); renderWorst();
+    renderPeriod(); renderKpis(); renderCause(); renderTrend(); renderStack(); renderLineTable(); renderBands(); renderWorst();
   }
 
   /* 생산 화면(전체·생산실적)에서만 보이기 */
   function render(filter) {
     var sec = $("#downtime");
     if (!sec) return;
-    var show = !!S.data && (filter === "all" || filter === "result" || !filter);
+    var show = !!S.all && (filter === "all" || filter === "result" || !filter);
     sec.hidden = !show;
     if (show) renderAll();
   }
 
   function setData(data) {
-    S.data = data && data.lines && data.items ? data : null;
+    S.all = normalize(data);
+    S.data = null;
+    S.period = S.all ? monthKeys().slice(-1)[0] : null;   /* 처음엔 가장 최근 달 */
   }
 
   document.addEventListener("click", function (e) {
-    var b = e.target.closest ? e.target.closest("[data-dt-line],[data-dt-worst]") : null;
-    if (!b || !S.data) return;
-    if (b.hasAttribute("data-dt-line")) { S.line = b.getAttribute("data-dt-line"); renderCause(); }
+    var b = e.target.closest ? e.target.closest("[data-dt-line],[data-dt-worst],[data-dt-period]") : null;
+    if (!b || !S.all) return;
+    if (b.hasAttribute("data-dt-period")) { S.period = b.getAttribute("data-dt-period"); renderAll(); }
+    else if (b.hasAttribute("data-dt-line")) { S.line = b.getAttribute("data-dt-line"); renderCause(); renderTrend(); }
     else { S.worst = b.getAttribute("data-dt-worst"); renderWorst(); }
   });
 
