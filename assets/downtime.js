@@ -282,17 +282,17 @@
     var d = S.data;
     var its = d.items.filter(function (it) { return S.worst === "전체" ? LINES.indexOf(it.l) >= 0 : it.l === S.worst; })
       .slice().sort(function (a, b) { return a.oee - b.oee; }).slice(0, 10);
-    $("#dtWorstTable thead").innerHTML = "<tr><th class=\"t-num\">순위</th><th>라인</th><th>설비</th><th>품번</th><th>품명</th><th class=\"t-num\">효율</th>" +
+    $("#dtWorstTable thead").innerHTML = "<tr><th class=\"t-num\">순위</th><th>라인</th><th>설비</th><th>품명</th><th class=\"t-num\">효율</th>" +
       "<th class=\"t-num\">시간가동</th><th class=\"t-num\">성능</th><th class=\"t-num\">양품률</th><th class=\"t-num\">부하h</th><th class=\"t-num\">정지h</th>" +
       "<th>가장 큰 정지원인</th><th>약점 요소</th><th>관련부서(참고)</th><th>비고</th></tr>";
     $("#dtWorstTable tbody").innerHTML = its.length ? its.map(function (it, i) {
       var b = band(it.oee), nt = note(it);
-      return '<tr><td class="t-num">' + (i + 1) + "</td><td>" + esc(it.l) + '</td><td class="t-name">' + esc(it.eq) + "</td><td>" + esc(it.pn) +
+      return '<tr><td class="t-num">' + (i + 1) + "</td><td>" + esc(it.l) + '</td><td class="t-name">' + esc(it.eq) +
         '</td><td class="dt-pname">' + esc(it.nm) + '</td><td class="t-num"><span class="dt-band ' + b.key + '">' + f1(it.oee) + "%</span></td>" +
         '<td class="t-num">' + f1(it.a) + '</td><td class="t-num">' + f1(it.p) + '</td><td class="t-num">' + f1(it.q) +
         '</td><td class="t-num">' + f1(it.load) + '</td><td class="t-num">' + f1(it.loss) + "</td><td>" + esc(it.cause || "-") +
         "</td><td>" + esc(weak(it)) + "</td><td>" + esc(dept(it)) + "</td><td>" + (nt ? '<span class="dt-note">' + esc(nt) + "</span>" : "") + "</td></tr>";
-    }).join("") : '<tr><td colspan="15" class="t-muted">분석 대상 품번이 없습니다.</td></tr>';
+    }).join("") : '<tr><td colspan="14" class="t-muted">분석 대상 품번이 없습니다.</td></tr>';
   }
 
   function renderAll() {
@@ -301,7 +301,7 @@
     S.data = viewFor(S.period);
     $("#dtSub").textContent = (S.data.periodLabel || "") + " · 라인별로 설비가 멈춘 시간(정지LOSS)의 원인과 효율이 낮은 품번을 봅니다." +
       (S.data.annual ? " 누적 효율은 품번별 부하시간 가중평균입니다." : "");
-    $("#dtSource").textContent = (S.data.source || "") + " · " + (S.data.periodLabel || "");
+    if ($("#dtSource")) $("#dtSource").textContent = (S.data.source || "") + " · " + (S.data.periodLabel || "");
     renderPeriod(); renderKpis(); renderCause(); renderTrend(); renderStack(); renderLineTable(); renderBands(); renderWorst();
   }
 
