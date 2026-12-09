@@ -9,6 +9,7 @@
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="styles.css?v=20261208a">
 <link rel="stylesheet" href="assets/downtime.css?v=20261209a">
+<link rel="stylesheet" href="assets/live.css?v=20261209a">
 </head>
 <body>
 
@@ -180,6 +181,22 @@
       <span class="banner-icon" aria-hidden="true">ⓘ</span>
       <p><strong>데모 모드</strong> — 지금은 이 브라우저에만 저장됩니다. <code>config.js</code>에 Supabase 정보를 넣으면 팀원과 실시간으로 공유됩니다.</p>
     </div>
+
+    <!-- ===================== 실시간 설비 가동 현황 (live.js) ===================== -->
+    <section class="analytics live" id="live" aria-label="실시간 설비 가동 현황" hidden>
+      <div class="an-head">
+        <div>
+          <p class="an-eyebrow"><span class="lv-dot" aria-hidden="true"></span>LIVE · MES</p>
+          <h2 class="an-title">실시간 설비 가동 현황</h2>
+          <p class="an-sub">사내 MES 현황판을 30초마다 받아 옵니다. 자료는 암호화되어 로그인한 사람만 볼 수 있습니다.</p>
+        </div>
+        <div class="lv-head-right"><button type="button" class="dt-chip" data-lv-refresh>지금 새로고침</button></div>
+      </div>
+      <p class="lv-info" id="liveInfo" aria-live="polite">불러오는 중…</p>
+      <div class="an-kpis" id="liveKpis"></div>
+      <div class="dt-period" id="liveChips" role="group" aria-label="라인·상태 선택"></div>
+      <div class="lv-grid" id="liveGrid"></div>
+    </section>
 
     <!-- ===================== 분석 · 차트 ===================== -->
     <section class="analytics" id="analytics" aria-label="생산 분석 대시보드">
@@ -600,9 +617,10 @@
 <script src="config.js?v=20261208a"></script>
 <!-- 실데이터는 암호화 파일(assets/data.enc.json)로만 제공 — 비밀번호로 풀어야 보입니다 -->
 <script src="assets/secure.js?v=20261208a"></script>
-<script src="analytics.js?v=20261208a"></script>
+<script src="analytics.js?v=20261209a"></script>
 <script src="assets/downtime.js?v=20261209e"></script>
-<script src="app.js?v=20261208a"></script>
+<script src="assets/live.js?v=20261209a"></script>
+<script src="app.js?v=20261209a"></script>
 <script src="assets/bgm.js?v=20261208b"></script>
 </body>
 </html>
