@@ -24,12 +24,29 @@
     if (!months && raw.lines && raw.items) {           /* 예전 한 달짜리 형식 */
       months = {}; months[raw.period || "0000-00"] = raw;
     }
-    if (!months || !Object.keys(months).length) return null;
-    return { months: months, causeNames: raw.causeNames || CAUSES_DEFAULT, dept: raw.dept || {} };
+    var ranges = raw.ranges || {};                     /* 여러 달 합계 파일 (예: "2026-01~2026-11") */
+    if ((!months || !Object.keys(months).length) && !Object.keys(ranges).length) return null;
+    return { months: months || {}, ranges: ranges, causeNames: raw.causeNames || CAUSES_DEFAULT, dept: raw.dept || {} };
   }
   function monthKeys() { return Object.keys(S.all.months).sort(); }
+  function rangeKeys() { return Object.keys(S.all.ranges || {}).sort(); }
   function yearsOf() {
-    var ys = {}; monthKeys().forEach(function (k) { ys[k.slice(0, 4)] = 1; }); return Object.keys(ys).sort();
+    var ys = {}; monthKeys().concat(rangeKeys()).forEach(function (k) { ys[k.slice(0, 4)] = 1; }); return Object.keys(ys).sort();
+  }
+  function rangeChip(k) {
+    var a = k.slice(0, 7), b = k.slice(8, 15);
+    return a.slice(0, 4) === b.slice(0, 4) ? (+a.slice(5)) + "~" + (+b.slice(5)) + "월 합계"
+                                           : a.slice(2, 4) + "." + (+a.slice(5)) + "~" + b.slice(2, 4) + "." + (+b.slice(5)) + "월 합계";
+  }
+  function validPeriod(p) {
+    if (!p) return false;
+    if (p.charAt(0) === "Y") return monthKeys().some(function (k) { return k.slice(0, 4) === p.slice(1); });
+    if (p.charAt(0) === "R") return !!(S.all.ranges || {})[p.slice(1)];
+    return !!S.all.months[p];
+  }
+  function defaultPeriod() {
+    var m = monthKeys().slice(-1)[0];
+    return m || ("R" + rangeKeys().slice(-1)[0]);
   }
   function buildYear(y) {
     var keys = monthKeys().filter(function (k) { return k.slice(0, 4) === y; });
@@ -66,7 +83,7 @@
   }
   function viewFor(period) {
     if (period.charAt(0) === "Y") return buildYear(period.slice(1));
-    var mo = S.all.months[period];
+    var mo = period.charAt(0) === "R" ? S.all.ranges[period.slice(1)] : S.all.months[period];
     return { annual: false, causeNames: S.all.causeNames, dept: S.all.dept, lines: mo.lines, items: mo.items, minLoad: mo.minLoad,
              periodLabel: mo.periodLabel || period, source: mo.source };
   }
@@ -83,8 +100,12 @@
         btns.push('<button type="button" class="dt-chip dt-mchip' + (S.period === k ? " is-active" : "") + '"' +
           (ok ? ' data-dt-period="' + k + '"' : ' disabled title="아직 올리지 않은 달"') + ">" + mth + "월</button>");
       }
-      btns.push('<button type="button" class="dt-chip dt-ychip' + (S.period === "Y" + y ? " is-active" : "") + '" data-dt-period="Y' + y + '">' +
+      if (n) btns.push('<button type="button" class="dt-chip dt-ychip' + (S.period === "Y" + y ? " is-active" : "") + '" data-dt-period="Y' + y + '">' +
         y + "년 누적 <small>(" + n + "개월)</small></button>");
+      rangeKeys().filter(function (k) { return k.slice(0, 4) === y; }).forEach(function (k) {
+        btns.push('<button type="button" class="dt-chip dt-ychip dt-rchip' + (S.period === "R" + k ? " is-active" : "") + '" data-dt-period="R' + esc(k) + '"' +
+          ' title="여러 달 합계 파일 (월별·연간 누적과 따로 봅니다)">' + esc(rangeChip(k)) + "</button>");
+      });
       return '<div class="dt-period-row"><span class="dt-year">' + y + "년</span>" + btns.join("") + "</div>";
     }).join("");
   }
@@ -297,7 +318,7 @@
 
   function renderAll() {
     if (!S.all) return;
-    if (!S.period || (S.period.charAt(0) !== "Y" && !S.all.months[S.period])) S.period = monthKeys().slice(-1)[0];
+    if (!validPeriod(S.period)) S.period = defaultPeriod();
     S.data = viewFor(S.period);
     $("#dtSub").textContent = (S.data.periodLabel || "") + " · 라인별로 설비가 멈춘 시간(정지LOSS)의 원인과 효율이 낮은 품번을 봅니다." +
       (S.data.annual ? " 누적 효율은 품번별 부하시간 가중평균입니다." : "");
@@ -317,7 +338,7 @@
   function setData(data) {
     S.all = normalize(data);
     S.data = null;
-    S.period = S.all ? monthKeys().slice(-1)[0] : null;   /* 처음엔 가장 최근 달 */
+    S.period = S.all ? defaultPeriod() : null;   /* 처음엔 가장 최근 달 (달이 없으면 기간 합계) */
   }
 
   document.addEventListener("click", function (e) {
