@@ -56,9 +56,10 @@
       if (mo.source && srcs.indexOf(mo.source) < 0) srcs.push(mo.source);
       if (minLoad == null) minLoad = mo.minLoad;
       Object.keys(mo.lines || {}).forEach(function (l) {
-        var x = mo.lines[l], L = lines[l] || (lines[l] = { count: 0, load: 0, run: 0, loss: 0, causes: {} });
+        var x = mo.lines[l], L = lines[l] || (lines[l] = { count: 0, load: 0, run: 0, loss: 0, prh: 0, qty: 0, bad: 0, exact: true, causes: {} });
         L.count = Math.max(L.count, x.count || 0);
         L.load += x.load || 0; L.run += x.run || 0; L.loss += x.loss || 0;
+        if (x.prh == null) L.exact = false; else { L.prh += x.prh; L.qty += x.qty || 0; L.bad += x.bad || 0; }
         names.forEach(function (n) { L.causes[n] = (L.causes[n] || 0) + ((x.causes || {})[n] || 0); });
       });
       (mo.items || []).forEach(function (it) {
@@ -70,6 +71,7 @@
         if (it.cause && it.cause !== "-") A.cz[it.cause] = (A.cz[it.cause] || 0) + (it.loss || 0);
       });
     });
+    Object.keys(lines).forEach(function (l) { if (!lines[l].exact) { delete lines[l].prh; delete lines[l].qty; delete lines[l].bad; } delete lines[l].exact; });
     var items = Object.keys(itemMap).map(function (id) {
       var A = itemMap[id], w = A.load || 1, top = "-", best = 0;
       Object.keys(A.cz).forEach(function (c) { if (A.cz[c] > best) { best = A.cz[c]; top = c; } });
@@ -194,6 +196,49 @@
       card("TRANSFER 1위 원인", esc(top ? top.n : "—"), top && tr.loss ? f1(top.h) + "시간 · " + f1(top.h / tr.loss * 100) + "%" : "—", "defect") +
       card("효율 50% 이하 품종", n50 + " <small>개</small>", "주력 라인 분석 대상 " + items.length + "개 중", "warn") +
       card("효율 30% 이하 품종", n30 + " <small>개</small>", "우선 개선 대상", "defect");
+  }
+
+  /* ---------- 4대 지표 (시간가동률 · 성능가동률 · 양품률 · 설비종합효율) ----------
+     MES와 같은 계산: 가동률 = 가동시간/부하시간, 성능 = Σ(성능×가동시간)/Σ가동시간,
+     양품률 = (가동생산량−불량)/가동생산량, 종합효율 = 가동률×성능×양품률.
+     예전 파일(설비 '계' 값 없음)은 분석 대상 품번으로 근사 계산. */
+  function indicators(ls) {
+    var d = S.data, load = 0, run = 0, prh = 0, qty = 0, bad = 0, exact = true;
+    ls.forEach(function (l) {
+      var x = d.lines[l]; if (!x) return;
+      load += x.load || 0; run += x.run || 0;
+      if (x.prh == null) exact = false; else { prh += x.prh; qty += x.qty || 0; bad += x.bad || 0; }
+    });
+    if (!exact) {
+      prh = 0; qty = 0; bad = 0; var r2 = 0;
+      d.items.forEach(function (it) {
+        if (ls.indexOf(it.l) < 0) return;
+        var r = (it.a || 0) / 100 * (it.load || 0); r2 += r; prh += (it.p || 0) / 100 * r; qty += it.good || 0; bad += it.bad || 0;
+      });
+      prh = r2 ? prh / r2 * run : 0;
+    }
+    var a = load ? run / load : null, p = run ? prh / run : null, q = qty ? (qty - bad) / qty : null;
+    return { load: load, a: a, p: p, q: q, oee: a != null && p != null && q != null ? a * p * q : null, exact: exact };
+  }
+  function pct(v) { return v == null || isNaN(v) ? "—" : (v * 100).toFixed(1) + "%"; }
+  function renderIndicators() {
+    var tb = $("#dtIndTable"); if (!tb) return;
+    var d = S.data, approx = false;
+    var rows = LINES.map(function (l) { return { n: l, ls: [l] }; })
+      .concat([{ n: "주력 5개 라인", ls: LINES, sum: true }, { n: "기타", ls: ["기타"], muted: true },
+               { n: "전체", ls: LINES.concat(["기타"]), sum: true }]);
+    $("#dtIndTable thead").innerHTML = '<tr><th>라인</th><th class="t-num">설비수</th><th class="t-num">부하시간</th><th class="t-num">시간가동률</th>' +
+      '<th class="t-num">성능가동률</th><th class="t-num">양품률</th><th class="t-num">설비종합효율</th></tr>';
+    $("#dtIndTable tbody").innerHTML = rows.map(function (r) {
+      if (r.ls.length === 1 && !d.lines[r.n]) return "";
+      var k = indicators(r.ls), cnt = sum(r.ls.map(function (l) { return (d.lines[l] || {}).count; }));
+      if (!k.exact) approx = true;
+      return "<tr" + (r.muted ? ' class="t-muted-row"' : "") + ">" + '<td class="t-name">' + (r.sum ? "<b>" + esc(r.n) + "</b>" : esc(r.n)) + "</td>" +
+        '<td class="t-num">' + cnt + '</td><td class="t-num">' + f1(k.load) + '</td><td class="t-num">' + pct(k.a) + '</td><td class="t-num">' + pct(k.p) +
+        '</td><td class="t-num">' + pct(k.q) + '</td><td class="t-num"><b>' + pct(k.oee) + "</b></td></tr>";
+    }).join("");
+    $("#dtIndSub").textContent = (d.periodLabel || "") + " · 종합효율 = 시간가동률 × 성능가동률 × 양품률 (MES 계산 방식)" +
+      (approx ? " · ※ 성능·양품률은 품번 실적으로 근사 계산 (데이터 파일을 새 도구로 다시 만들면 정확한 값)" : "");
   }
 
   /* ---------- 칩(라인 선택) ---------- */
@@ -323,7 +368,7 @@
     $("#dtSub").textContent = (S.data.periodLabel || "") + " · 라인별로 설비가 멈춘 시간(정지LOSS)의 원인과 효율이 낮은 품번을 봅니다." +
       (S.data.annual ? " 누적 효율은 품번별 부하시간 가중평균입니다." : "");
     if ($("#dtSource")) $("#dtSource").textContent = (S.data.source || "") + " · " + (S.data.periodLabel || "");
-    renderPeriod(); renderKpis(); renderCause(); renderTrend(); renderStack(); renderLineTable(); renderBands(); renderWorst();
+    renderPeriod(); renderKpis(); renderIndicators(); renderCause(); renderTrend(); renderStack(); renderLineTable(); renderBands(); renderWorst();
   }
 
   /* 생산 화면(전체·생산실적)에서만 보이기 */
