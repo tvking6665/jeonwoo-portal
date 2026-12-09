@@ -1485,6 +1485,7 @@
 
     renderAllViews();
     if (window.JeonwooDowntime) window.JeonwooDowntime.render(S.filter);
+    if (window.JeonwooLive) window.JeonwooLive.render(S.filter);
   }
 
   /* ------------------------------------------------------------

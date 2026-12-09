@@ -690,6 +690,7 @@
     window.JEONWOO_DOWNTIME = data.downtime || null;
     if (window.JeonwooAnalytics && window.JeonwooAnalytics.reload) window.JeonwooAnalytics.reload();
     if (window.JeonwooDowntime && window.JeonwooDowntime.setData) window.JeonwooDowntime.setData(window.JEONWOO_DOWNTIME);
+    if (window.JeonwooLive) window.JeonwooLive.setKey(data.live && data.live.k);
   }
 
   function setBusy(button, busy, busyText) {
